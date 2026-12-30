@@ -113,6 +113,18 @@ Kubernetes tools.
 Saved Markdown is available from
 `GET /api/v1/cluster/incident-reports/{report_id}/markdown`.
 
+## Local staging browser sign-in
+
+The staging Helm profile serves the web UI and API through one ingress origin.
+A separate disposable Dex issuer supplies `/dex` for local OIDC tests. The browser
+uses authorization code with PKCE, holds the ID token in module memory, and removes
+the one-use verifier and state from `sessionStorage` after redirect. Sign-out clears
+the token and reloads the page. In staging, Overview reads the scoped cluster-health
+route; fixture development keeps the full demo views. Saved report links can be
+reopened after sign-in, and Markdown is exported from the saved report snapshot.
+See [local rollout triage](../docs/local-triage.md) for local images, ingress, and
+NetworkPolicy verification.
+
 ## Development-cluster connection guide
 
 Open **Help & tools → Cluster connection** for configuration steps and a named

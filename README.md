@@ -152,6 +152,8 @@ or expand its preview and copy manually. **Help & tools → Getting started** re
 this walkthrough inside the app.
 
 For frontend checks and browser coverage, see [web/README.md](web/README.md).
+The scoped in-cluster profile and its local verification steps are in
+[local rollout triage](docs/local-triage.md).
 
 ## What KubePilot can do
 

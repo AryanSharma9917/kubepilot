@@ -104,7 +104,7 @@ async def test_saved_report_scope_applies_before_limit_and_to_detail_and_exports
         get_settings.cache_clear()
         listed = await client.get("/api/v1/cluster/incident-reports?limit=1")
         assert [item["report_id"] for item in listed.json()["reports"]] == [allowed["report_id"]]
-        for suffix in ["", "/markdown"]:
+        for suffix in ["", "/markdown", ".md"]:
             assert (await client.get(
                 f"/api/v1/cluster/incident-reports/{denied['report_id']}{suffix}"
             )).status_code == 403

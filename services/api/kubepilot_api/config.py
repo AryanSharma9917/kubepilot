@@ -76,6 +76,29 @@ def get_settings() -> Settings:
     )
 
 
+def validate_staging_settings(settings: Settings) -> None:
+    """Reject an incomplete or unsafe in-cluster staging configuration."""
+
+    if settings.environment != "staging":
+        return
+    required = {
+        "KUBEPILOT_K8S_MODE=in_cluster": settings.kubernetes_mode == "in_cluster",
+        "KUBEPILOT_ALLOWED_NAMESPACES": bool(settings.allowed_namespaces),
+        "KUBEPILOT_ALLOWED_ACTIONS": bool(settings.allowed_actions),
+        "KUBEPILOT_OIDC_ISSUER": bool(settings.oidc_issuer),
+        "KUBEPILOT_OIDC_AUDIENCE": bool(settings.oidc_audience),
+        "KUBEPILOT_OIDC_JWKS_URL": bool(settings.oidc_jwks_url),
+        "KUBEPILOT_OIDC_REQUIRED=true": settings.oidc_required,
+        "KUBEPILOT_OIDC_ROLE_ACTIONS": bool(settings.oidc_role_actions),
+        "KUBEPILOT_DATABASE_URL": bool(settings.database_url),
+        "KUBEPILOT_LLM_PROVIDER=deterministic": settings.llm_provider == "deterministic",
+        "KUBEPILOT_AGENT_MODE=deterministic": settings.agent_mode == "deterministic",
+    }
+    missing = [name for name, present in required.items() if not present]
+    if missing:
+        raise ValueError("Staging configuration is incomplete: " + ", ".join(missing))
+
+
 def _split_csv(value: str) -> tuple[str, ...]:
     return tuple(item.strip() for item in value.split(",") if item.strip())
 

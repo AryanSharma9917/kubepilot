@@ -11,8 +11,9 @@ COPY rag ./rag
 COPY services ./services
 COPY docs ./docs
 
+ARG KUBEPILOT_INSTALL_SPEC=.
 RUN python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir .
+    && python -m pip install --no-cache-dir "$KUBEPILOT_INSTALL_SPEC"
 
 EXPOSE 8000
 

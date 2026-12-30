@@ -1,7 +1,5 @@
 // Dependency-free checks for investigation rendering and overlapping requests.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const nodes = new Map();
 function element(selector) {
@@ -15,8 +13,7 @@ const context = vm.createContext({
   document: {querySelector: element, querySelectorAll: () => []},
   console, encodeURIComponent,
 });
-const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
-vm.runInContext(source.replace(/boot\(\);\s*$/, ''), context);
+require('./load-app.cjs')(context);
 vm.runInContext(`
   setViewHash = () => {};
   loadOverview = async () => {};

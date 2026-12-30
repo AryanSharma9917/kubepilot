@@ -13,6 +13,13 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name }}
   policyTypes:
     - Ingress
+    {{- if .Values.networkPolicy.egress }}
+    - Egress
+    {{- end }}
   ingress:
     {{- toYaml .Values.networkPolicy.ingress | nindent 4 }}
+  {{- if .Values.networkPolicy.egress }}
+  egress:
+    {{- toYaml .Values.networkPolicy.egress | nindent 4 }}
+  {{- end }}
 {{- end }}

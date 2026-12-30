@@ -8,6 +8,7 @@ from kubepilot_api.policy import NamespaceAccessPolicy
 from kubepilot_api.schemas import (
     ClusterHealthResponse,
     DeploymentDiagnosisResponse,
+    EvidenceItemResponse,
     IncidentReportResponse,
     IncidentReportsResponse,
     RemediationPlanResponse,
@@ -41,6 +42,13 @@ async def generated_incident_reports(
     return IncidentReportsResponse(reports=get_incident_report_store().list(
         limit=limit, allowed_namespaces=settings.allowed_namespaces
     ))
+
+
+@router.get("/incident-reports/{report_id}.md")
+async def saved_incident_report_markdown_short(report_id: str) -> Response:
+    """Export the saved report snapshot via the short Markdown URL."""
+
+    return await saved_incident_report_markdown(report_id)
 
 
 @router.get("/incident-reports/{report_id}", response_model=IncidentReportResponse)
@@ -164,9 +172,11 @@ def _incident_report_markdown(report: IncidentReportResponse) -> str:
         f"# {report.title}",
         "",
         f"- Report ID: {report.report_id}",
-        f"- Generated at: {report.generated_at.isoformat()}",
+        f"- Generated at: {report.generated_at.isoformat().replace('+00:00', 'Z')}",
         f"- Severity: {report.severity}",
         f"- Impacted resource: {report.impacted_resource}",
+        f"- Evidence status: {report.evidence_status}",
+        f"- Evidence note: {report.evidence_note}",
         "",
         "## Summary",
         "",
@@ -187,12 +197,22 @@ def _incident_report_markdown(report: IncidentReportResponse) -> str:
         "## Evidence",
         "",
     ]
-    lines.extend(f"- **{item.source}:** {item.message}" for item in report.evidence)
+    lines.extend(_evidence_markdown(item) for item in report.evidence)
     lines.extend(["", "## Timeline", ""])
-    lines.extend(f"- **{item.source}:** {item.message}" for item in report.timeline)
+    lines.extend(_evidence_markdown(item) for item in report.timeline)
     lines.extend(["", "## Next Actions", ""])
     lines.extend(f"- {action}" for action in report.next_actions)
     if report.sources:
         lines.extend(["", "## Sources", ""])
         lines.extend(f"- {source}" for source in report.sources)
     return "\n".join(lines) + "\n"
+
+
+def _evidence_markdown(item: EvidenceItemResponse) -> str:
+    source_time = item.source_timestamp.isoformat() if item.source_timestamp else "unknown"
+    collected = item.collected_at.isoformat() if item.collected_at else "unknown"
+    reference = f" [reference: {item.reference}]" if item.reference else ""
+    return (
+        f"- **{item.source}:** {item.message}{reference} "
+        f"(source time: {source_time}; collected: {collected})"
+    )

@@ -1,4 +1,7 @@
+import { getIdToken, initializeOidc, signIn, signOut } from "./oidc.js";
+
 const API_BASE = "";
+const authButton = document.querySelector("#authButton");
 
 const appShell = document.querySelector("#appShell");
 const collapseButton = document.querySelector("#collapseButton");
@@ -141,9 +144,11 @@ function bootTheme() {
 }
 
 async function apiFetch(path, options = {}) {
+  const token = getIdToken();
   const response = await fetch(`${API_BASE}${path}`, {
     headers: {
       "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
     ...options,
@@ -172,6 +177,18 @@ async function loadOverview() {
   setConnectionStatus("Refreshing", "");
   refreshButton.disabled = true;
   try {
+    if (window.KUBEPILOT_OIDC) {
+      try {
+        const health = await apiFetch("/api/v1/cluster/health");
+        renderWorkloads(health);
+        setConnectionStatus("API connected", "ok");
+      } catch (error) {
+        knownWorkloads = [];
+        workloadList.innerHTML = `<div class="empty-state" role="alert">Could not load workloads: ${escapeHtml(error.message)}.</div>`;
+        setConnectionStatus("API unavailable", "error");
+      }
+      return;
+    }
     const [status, health, capabilities, traces, audit] = await Promise.allSettled([
       apiFetch("/api/v1/status"), apiFetch("/api/v1/cluster/health"),
       apiFetch("/api/v1/capabilities"), apiFetch("/api/v1/traces?limit=6"),
@@ -734,6 +751,11 @@ async function loadIncidentReports() {
 async function showIncidentArtifact(report, sequence) {
   if (sequence !== incidentSequence) return;
   selectedIncident = report;
+  if (window.KUBEPILOT_OIDC) {
+    const url = new URL(location.href);
+    url.searchParams.set("report", report.report_id);
+    history.replaceState(null, "", url);
+  }
   renderIncidentReport(report);
   document.querySelector("#incidentRoom").hidden = false;
   setIncidentControls();
@@ -798,7 +820,7 @@ function renderIncidentReport(report) {
     const generatedAt = report.generated_at
       ? new Date(report.generated_at).toLocaleString()
       : "unknown time";
-    incidentArtifact.textContent = `Artifact ${report.report_id || "untracked"} / generated ${generatedAt}`;
+    incidentArtifact.textContent = `Artifact ${report.report_id || "untracked"} / generated ${generatedAt} / evidence ${report.evidence_status || "unknown"}: ${report.evidence_note || "Status unavailable"}`;
   }
   incidentCause.textContent = report.probable_cause;
   incidentImpact.textContent = report.operator_impact;
@@ -809,8 +831,9 @@ function renderIncidentReport(report) {
         .map(
           (item) => `
             <div class="timeline-item">
-              <span>${escapeHtml(item.source)}</span>
+              <span>${escapeHtml(item.source)} · ${escapeHtml(item.reference || "legacy reference unavailable")}</span>
               <p>${escapeHtml(item.message)}</p>
+              <small>Source time: ${escapeHtml(item.source_timestamp || "unknown")} · Collected: ${escapeHtml(item.collected_at || "unknown")}</small>
             </div>
           `,
         )
@@ -862,7 +885,7 @@ function renderDiagnosis(diagnosis, remediation) {
     )
     .join("");
   const eventItems = diagnosis.events
-    .map((event) => `<li><strong>${escapeHtml(event.reason)}:</strong> ${escapeHtml(event.message)}</li>`)
+    .map((event) => `<li><strong>${escapeHtml(event.reason)}:</strong> ${escapeHtml(event.message)} <small>Source time: ${escapeHtml(event.source_timestamp || "unknown")}</small></li>`)
     .join("");
   const logItems = diagnosis.logs
     .map(
@@ -1069,7 +1092,20 @@ function escapeHtml(value) {
   });
 }
 
-function boot() {
+async function boot() {
+  if (window.KUBEPILOT_OIDC && authButton) {
+    authButton.hidden = false;
+    try {
+      await initializeOidc();
+    } catch (error) {
+      console.error(error.message);
+    }
+    authButton.textContent = getIdToken() ? "Sign out" : "Sign in";
+    authButton.addEventListener("click", () => {
+      if (getIdToken()) signOut();
+      else signIn().catch((error) => console.error(error.message));
+    });
+  }
   updateChatContext();
   document.querySelector("#clearChatContext").addEventListener("click", () => {
     chatWorkload = null;
@@ -1229,7 +1265,12 @@ function boot() {
     }
     diagnoseDeployment(namespace, deployment);
   });
-  loadOverview();
+  await loadOverview();
+  const savedId = new URLSearchParams(location.search).get("report");
+  if (savedId && getIdToken()) {
+    setViewHash("incident");
+    await openIncidentReport(savedId);
+  }
 }
 
 boot();

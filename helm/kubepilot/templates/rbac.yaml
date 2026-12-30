@@ -1,3 +1,34 @@
+{{- if .Values.triage.namespaces }}
+{{- range .Values.triage.namespaces }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kubepilot.fullname" $ }}
+  namespace: {{ . }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kubepilot.fullname" $ }}
+  namespace: {{ . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kubepilot.fullname" $ }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubepilot.fullname" $ }}
+    namespace: {{ $.Release.Namespace }}
+---
+{{- end }}
+{{- else }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -22,3 +53,4 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "kubepilot.fullname" . }}
     namespace: {{ .Release.Namespace }}
+{{- end }}

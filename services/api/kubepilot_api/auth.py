@@ -33,6 +33,8 @@ async def api_key_auth_middleware(request: Request, call_next: object) -> Respon
             claims = _decode_oidc_token(token, settings)
         except (OSError, ValueError, jwt.PyJWTError):
             return _unauthorized()
+        if settings.environment == "staging" and request.url.path.startswith("/api/v1/chat"):
+            return JSONResponse(status_code=403, content={"detail": "Chat is disabled in staging"})
         if not _has_action_access(claims, request.url.path, settings):
             return JSONResponse(status_code=403, content={"detail": "OIDC role is not allowed"})
         request.state.oidc_claims = claims
@@ -99,6 +101,8 @@ def _action_for_path(path: str) -> str:
     if path.endswith("/diagnose"):
         return "deployment:diagnose"
     if path.endswith("/incident-report") or path.endswith("/incident-report.md"):
+        return "deployment:incident-report"
+    if path.startswith("/api/v1/cluster/incident-reports"):
         return "deployment:incident-report"
     if path.endswith("/remediation-plan"):
         return "deployment:remediation-plan"

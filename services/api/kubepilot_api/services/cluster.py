@@ -1,11 +1,12 @@
 """Cluster application service."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import uuid4
 
 from agent.incidents import build_deployment_incident_report
 from agent.tools.kubernetes import (
+    ClusterHealth,
     ClusterHealthInspector,
     DeploymentDiagnoser,
     DeploymentDiagnosis,
@@ -13,6 +14,7 @@ from agent.tools.kubernetes import (
     create_deployment_diagnoser,
 )
 from kubepilot_api.config import get_settings
+from kubepilot_api.evidence_safety import sanitize_diagnosis
 from kubepilot_api.incident_store import get_incident_report_store
 from kubepilot_api.metrics import record_cluster_tool_call
 from kubepilot_api.policy import NamespaceAccessPolicy
@@ -53,6 +55,7 @@ class ClusterService:
             allowed_namespaces=settings.allowed_namespaces,
             allowed_actions=settings.allowed_actions,
         )
+        self._allowed_namespaces = tuple(dict.fromkeys(settings.allowed_namespaces))
 
     async def health(self, namespace: str | None = None) -> ClusterHealthResponse:
         """Return workload health from the configured inspector."""
@@ -63,7 +66,14 @@ class ClusterService:
         )
         started = perf_counter()
         try:
-            health = await self._inspector.inspect(namespace=namespace)
+            if namespace is None and self._allowed_namespaces:
+                workloads = []
+                for allowed_namespace in self._allowed_namespaces:
+                    scoped = await self._inspector.inspect(namespace=allowed_namespace)
+                    workloads.extend(scoped.workloads)
+                health = ClusterHealth(workloads=tuple(workloads))
+            else:
+                health = await self._inspector.inspect(namespace=namespace)
         except Exception:
             record_cluster_tool_call(
                 operation="cluster_health",
@@ -123,6 +133,8 @@ class ClusterService:
         if diagnosis is None:
             return None
 
+        diagnosis = sanitize_diagnosis(diagnosis)
+
         health = diagnosis.health
         return DeploymentDiagnosisResponse(
             namespace=diagnosis.namespace,
@@ -154,6 +166,7 @@ class ClusterService:
                     reason=event.reason,
                     message=event.message,
                     event_type=event.event_type,
+                    source_timestamp=event.source_timestamp,
                 )
                 for event in diagnosis.events
             ],
@@ -199,24 +212,46 @@ class ClusterService:
         if diagnosis is None:
             return None
 
+        diagnosis = sanitize_diagnosis(diagnosis)
         report = build_deployment_incident_report(diagnosis)
+        report_id = str(uuid4())
+        collected_at = datetime.now(UTC)
+        if not diagnosis.health.is_healthy and not diagnosis.pods:
+            evidence_status = "partial"
+            evidence_note = "Pod evidence was unavailable for this degraded deployment."
+        elif diagnosis.events and all(
+            event.source_timestamp is not None
+            and collected_at - event.source_timestamp.astimezone(UTC) > timedelta(minutes=10)
+            for event in diagnosis.events
+        ):
+            evidence_status = "stale"
+            evidence_note = "All collected event source times are more than 10 minutes old."
+        else:
+            evidence_status = "complete"
+            evidence_note = "Current rollout and available pod evidence were collected."
+        evidence = [
+            EvidenceItemResponse(
+                source=item.source,
+                message=item.message,
+                reference=f"{report_id}#evidence-{index + 1}",
+                source_timestamp=item.source_timestamp,
+                collected_at=collected_at,
+            )
+            for index, item in enumerate(report.evidence)
+        ]
         incident_response = IncidentReportResponse(
-            report_id=str(uuid4()),
-            generated_at=datetime.now(UTC),
+            report_id=report_id,
+            generated_at=collected_at,
             title=report.title,
             severity=report.severity,
             summary=report.summary,
             probable_cause=report.probable_cause,
             operator_impact=report.operator_impact,
             impacted_resource=report.impacted_resource,
-            evidence=[
-                EvidenceItemResponse(source=item.source, message=item.message)
-                for item in report.evidence
-            ],
-            timeline=[
-                EvidenceItemResponse(source=item.source, message=item.message)
-                for item in report.timeline
-            ],
+            evidence_status=evidence_status,
+            evidence_note=evidence_note,
+            evidence=evidence,
+            timeline=evidence,
             next_actions=list(report.next_actions),
             status_update=report.status_update,
             sources=list(report.sources),
@@ -251,6 +286,8 @@ class ClusterService:
         )
         if diagnosis is None:
             return None
+
+        diagnosis = sanitize_diagnosis(diagnosis)
 
         return RemediationPlanResponse(
             namespace=diagnosis.namespace,

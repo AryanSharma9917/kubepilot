@@ -22,6 +22,9 @@ async def audit_events(
                 method=event.method,
                 path=event.path,
                 status_code=event.status_code,
+                principal=event.principal,
+                scope=event.scope,
+                decision=event.decision,
             )
             for event in recent_audit_events(limit=limit)
         ]

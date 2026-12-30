@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const assets = new Map([
   ['/','index.html'], ['/index.html','index.html'], ['/app.js','app.js'],
+  ['/auth-config.js','auth-config.js'], ['/oidc.js','oidc.js'],
   ['/styles.css','styles.css'], ['/kubepilot-icon.svg','kubepilot-icon.svg'],
 ]);
 const mime = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml'};

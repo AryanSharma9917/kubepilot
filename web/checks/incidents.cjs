@@ -1,7 +1,5 @@
 // Dependency-free checks for saved report selection and export state.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const nodes = new Map();
 function element(selector) {
@@ -9,7 +7,7 @@ function element(selector) {
   return nodes.get(selector);
 }
 const context = vm.createContext({document:{querySelector:element,querySelectorAll:()=>[]},console,encodeURIComponent});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace(/boot\(\);\s*$/,''),context);
+require('./load-app.cjs')(context);
 vm.runInContext('setViewHash = () => {};',context);
 const report = id => ({report_id:id,title:`Report ${id}`,severity:'warning',summary:'Summary',generated_at:'2026-10-22T10:00:00Z',probable_cause:'Investigate configuration',operator_impact:'Checkout degraded',impacted_resource:'payments/deployment/checkout',status_update:'Investigating checkout',timeline:[],next_actions:[]});
 (async()=>{

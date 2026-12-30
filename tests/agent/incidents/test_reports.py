@@ -61,24 +61,36 @@ def test_build_deployment_incident_report_marks_zero_ready_as_critical() -> None
     assert report.impacted_resource == "payments/deployment/checkout"
     assert "0/3 replicas ready" in report.summary
     assert report.probable_cause == (
-        "Container image pull failure or registry authentication issue."
+        "Container image pull failed; the exact registry or image cause is unverified."
     )
     assert "no ready replicas" in report.operator_impact
     assert "CRITICAL" in report.status_update
     assert report.next_actions == ("Verify image tag and registry credentials.",)
     assert report.sources == ("Deployment rollout failures",)
     assert [item.source for item in report.evidence] == [
-        "deployment",
-        "pod",
-        "event",
-        "log",
+        "deployment", "pod", "event", "log",
     ]
     assert [item.source for item in report.timeline] == [
-        "deployment",
-        "pod",
-        "event",
-        "log",
+        "deployment", "pod", "event", "log",
     ]
+
+
+def test_mixed_checkout_signals_preserve_uncertainty() -> None:
+    diagnosis = DeploymentDiagnosis(
+        namespace="payments",
+        name="checkout",
+        health=WorkloadHealth(
+            "payments", "checkout", "Deployment", 3, 1, "Degraded", "2 unavailable"
+        ),
+        pods=(
+            PodStatus("payments", "checkout-a", "Pending", False, 0, "ImagePullBackOff"),
+            PodStatus("payments", "checkout-b", "Running", False, 5, "CrashLoopBackOff"),
+        ),
+    )
+    report = build_deployment_incident_report(diagnosis)
+    assert "image pull failure" in report.probable_cause
+    assert "crashing container" in report.probable_cause
+    assert "not yet established" in report.probable_cause
 
 
 def test_build_deployment_incident_report_marks_healthy_deployment_as_info() -> None:

@@ -1,6 +1,4 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const nodes = new Map();
 function element(selector) {
@@ -8,7 +6,7 @@ function element(selector) {
   return nodes.get(selector);
 }
 const context = vm.createContext({document:{querySelector:element,querySelectorAll:()=>[]},console,encodeURIComponent});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace(/boot\(\);\s*$/,''),context);
+require('./load-app.cjs')(context);
 (async()=>{
  for(const mode of ['fixture','service','kubeconfig','in_cluster']) {
   const requests=[];

@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from kubepilot_api.config import get_settings
 
 
 @pytest.mark.anyio
@@ -45,6 +46,37 @@ async def test_generated_incident_reports_can_be_listed_and_fetched(
     assert summaries[0]["impacted_resource"] == "payments/deployment/checkout"
     assert detail_response.status_code == 200
     assert detail_response.json()["report_id"] == report_id
+
+    export_response = await client.get(f"/api/v1/cluster/incident-reports/{report_id}.md")
+    assert export_response.status_code == 200
+    assert f"- Report ID: {report_id}" in export_response.text
+    assert detail_response.json()["evidence"][0]["reference"] in export_response.text
+    assert "source time: unknown" in export_response.text
+    assert detail_response.json()["generated_at"] in export_response.text
+
+
+@pytest.mark.anyio
+async def test_saved_reports_are_filtered_by_current_namespace_policy(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated = await client.get(
+        "/api/v1/cluster/namespaces/payments/deployments/checkout/incident-report"
+    )
+    report_id = generated.json()["report_id"]
+    monkeypatch.setenv("KUBEPILOT_ALLOWED_NAMESPACES", "notifications")
+    get_settings.cache_clear()
+    try:
+        listing = await client.get("/api/v1/cluster/incident-reports")
+        detail = await client.get(f"/api/v1/cluster/incident-reports/{report_id}")
+        health = await client.get("/api/v1/cluster/health")
+        assert listing.status_code == 200
+        assert report_id not in {item["report_id"] for item in listing.json()["reports"]}
+        assert detail.status_code == 403
+        assert health.status_code == 200
+        assert all(item["namespace"] == "notifications" for item in health.json()["workloads"])
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.anyio

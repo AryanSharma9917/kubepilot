@@ -24,6 +24,20 @@ networkPolicy:
   enabled: false
   ingress:
     - from: []
+  egress: []
+
+triage:
+  namespaces: []
+
+web:
+  enabled: false
+  image:
+    repository: kubepilot-web
+    tag: local
+    pullPolicy: IfNotPresent
+  ingressHost: ""
+  issuerPath: /dex
+  clientId: kubepilot-web
 
 autoscaling:
   enabled: false

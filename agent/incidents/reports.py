@@ -1,6 +1,7 @@
 """Incident report generation from diagnostic signals."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal
 
 from agent.tools.kubernetes import DeploymentDiagnosis
@@ -14,6 +15,7 @@ class EvidenceItem:
 
     source: str
     message: str
+    source_timestamp: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -102,9 +104,16 @@ def _probable_cause(diagnosis: DeploymentDiagnosis) -> str:
     event_text = " ".join(event.message.lower() for event in diagnosis.events)
     log_text = " ".join(log.text.lower() for log in diagnosis.logs)
 
+    if "ImagePullBackOff" in pod_reasons and "CrashLoopBackOff" in pod_reasons:
+        return (
+            "Two independent signals affect this rollout: an image pull failure and "
+            "a crashing container. Their relative impact is not yet established."
+        )
     if "ImagePullBackOff" in pod_reasons:
-        return "Container image pull failure or registry authentication issue."
+        return "Container image pull failed; the exact registry or image cause is unverified."
     if "CrashLoopBackOff" in pod_reasons:
+        if "missing" in log_text and "environment variable" in log_text:
+            return "Container crashes with a missing required environment variable."
         return "Application process crash after startup."
     if "Unschedulable" in pod_reasons or "FailedScheduling" in event_reasons:
         if "insufficient cpu" in event_text or "insufficient memory" in event_text:
@@ -116,7 +125,7 @@ def _probable_cause(diagnosis: DeploymentDiagnosis) -> str:
         return "Missing runtime configuration required by the container."
     if diagnosis.health.is_healthy:
         return "No active incident cause detected."
-    return diagnosis.health.reason
+    return "Insufficient evidence to identify the rollout failure."
 
 
 def _operator_impact(
@@ -166,6 +175,7 @@ def _evidence(
         EvidenceItem(
             source="event",
             message=f"{event.reason}: {event.message}",
+            source_timestamp=event.source_timestamp,
         )
         for event in diagnosis.events
         if event.event_type == "Warning"

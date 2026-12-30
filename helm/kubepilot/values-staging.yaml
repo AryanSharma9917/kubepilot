@@ -1,5 +1,19 @@
 replicaCount: 1
 
+triage:
+  namespaces:
+    - payments
+
+web:
+  enabled: true
+  image:
+    repository: ghcr.io/your-org/kubepilot-web
+    tag: staging
+    pullPolicy: Always
+  ingressHost: kubepilot-staging.example.com
+  issuerPath: /dex
+  clientId: kubepilot-web
+
 image:
   repository: ghcr.io/your-org/kubepilot-api
   tag: staging
@@ -11,7 +25,7 @@ ingress:
   hosts:
     - host: kubepilot-staging.example.com
       paths:
-        - path: /
+        - path: /api/v1
           pathType: Prefix
   tls:
     - secretName: kubepilot-staging-tls
@@ -24,24 +38,69 @@ networkPolicy:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: monitoring
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
+        - port: 8000
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 10.96.0.1/32 # Override for the local cluster's kubernetes API service IP.
+      ports:
+        - port: 443
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app: oidc-fixture
+      ports:
+        - port: 8080
+          protocol: TCP
 
 env:
   KUBEPILOT_ENVIRONMENT: staging
   KUBEPILOT_K8S_MODE: in_cluster
-  KUBEPILOT_ALLOWED_NAMESPACES: payments,platform,notifications
+  KUBEPILOT_ALLOWED_NAMESPACES: payments
   KUBEPILOT_ALLOWED_ACTIONS: cluster:health,deployment:diagnose,deployment:incident-report,deployment:remediation-plan
-  KUBEPILOT_RAG_MODE: faiss
-  KUBEPILOT_AGENT_MODE: langgraph
+  KUBEPILOT_RAG_MODE: keyword
+  KUBEPILOT_AGENT_MODE: deterministic
+  KUBEPILOT_LLM_PROVIDER: deterministic
+  KUBEPILOT_OIDC_REQUIRED: "true"
+  KUBEPILOT_OIDC_ROLE_ACTIONS: operator=cluster:health,deployment:diagnose,deployment:incident-report,deployment:remediation-plan
   KUBEPILOT_RATE_LIMIT_PER_MINUTE: "60"
 
 envFromSecrets:
-  - name: KUBEPILOT_API_KEYS
+  - name: KUBEPILOT_OIDC_ISSUER
     secretName: kubepilot-api-secrets
-    secretKey: api-keys
-  - name: KUBEPILOT_LLM_ENDPOINT
+    secretKey: oidc-issuer
+  - name: KUBEPILOT_OIDC_AUDIENCE
     secretName: kubepilot-api-secrets
-    secretKey: llm-endpoint
+    secretKey: oidc-audience
+  - name: KUBEPILOT_OIDC_JWKS_URL
+    secretName: kubepilot-api-secrets
+    secretKey: oidc-jwks-url
+  - name: KUBEPILOT_DATABASE_URL
+    secretName: kubepilot-api-secrets
+    secretKey: database-url
 
 resources:
   requests:

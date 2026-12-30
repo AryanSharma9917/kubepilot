@@ -1,6 +1,7 @@
 """Kubernetes health models used by agent tools."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ class KubernetesEvent:
     reason: str
     message: str
     event_type: str = "Normal"
+    source_timestamp: datetime | None = None
 
 
 @dataclass(frozen=True)

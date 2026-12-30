@@ -25,7 +25,7 @@ async def test_runtime_status_returns_redacted_defaults(client: httpx.AsyncClien
 async def test_runtime_status_reflects_enabled_controls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("KUBEPILOT_ENVIRONMENT", "staging")
+    monkeypatch.setenv("KUBEPILOT_ENVIRONMENT", "local")
     monkeypatch.setenv("KUBEPILOT_API_KEYS", "secret")
     monkeypatch.setenv("KUBEPILOT_ALLOWED_NAMESPACES", "payments")
     monkeypatch.setenv("KUBEPILOT_ALLOWED_ACTIONS", "cluster:health")
@@ -47,7 +47,7 @@ async def test_runtime_status_reflects_enabled_controls(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["environment"] == "staging"
+    assert body["environment"] == "local"
     assert body["auth_enabled"] is True
     assert body["namespace_policy_enabled"] is True
     assert body["action_policy_enabled"] is True
